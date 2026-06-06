@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# DuckDB
+*.duckdb
+*.duckdb.wal
+
+# Generated data artifacts
+data/processed/*
+# ...but commit the two outputs so a clone deploys without the pipeline:
+!data/processed/venues.geojson
+!data/processed/isochrones.geojson
+data/gtfs/
+data/osm/
+# source floor-plan PDFs (~9MB); rendered PNGs live in web/assets/
+data/floorplans/
+*.pmtiles
+*.mbtiles
+*.osm.pbf
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Node (web frontend)
+node_modules/
+web/dist/
+
+# Local secrets / tokens (never commit)
+web/config.local.js

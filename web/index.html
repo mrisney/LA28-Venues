@@ -1,0 +1,1170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>LA28 Olympic Games Map</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css" rel="stylesheet" />
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js"></script>
+  <!-- Local, gitignored token/style config. Harmless 404 if absent (falls back to token gate). -->
+  <script src="config.local.js"></script>
+  <style>
+    :root { --ink:#1a1a1a; --muted:#6b7280; --card:#ffffff; --line:#e5e7eb; }
+    * { box-sizing: border-box; }
+    html, body { margin:0; height:100%; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; color:var(--ink); }
+    #map { position:absolute; inset:0; }
+
+    /* Event callout cards + leader lines (shown when a zone/event is isolated) */
+    #callouts { position:absolute; inset:0; z-index:1; pointer-events:none; overflow:hidden; }
+    .callout-svg { position:absolute; inset:0; width:100%; height:100%; }
+    .callout-line { stroke-width:1.2; }
+    .callout-dot { stroke:#fff; stroke-width:1.5; }
+    .callout-card { position:absolute; background:#fff; border-radius:8px; border-left:3px solid #999;
+      box-shadow:0 4px 16px rgba(0,0,0,.18); padding:6px 10px; font-size:11px; max-width:190px; pointer-events:none; }
+    .cc-name { font-weight:700; font-size:12px; margin-bottom:1px; white-space:nowrap; }
+    .cc-sports > div { color:#555; line-height:1.4; white-space:nowrap; }
+
+    .panel {
+      position:absolute; top:12px; left:12px; z-index:2;
+      background:var(--card); border:1px solid var(--line); border-radius:12px;
+      padding:14px 16px; box-shadow:0 6px 24px rgba(0,0,0,.12);
+      max-width:240px; font-size:13px; line-height:1.4;
+    }
+    .panel h1 { font-size:16px; margin:0 0 8px; font-weight:800; letter-spacing:-.3px; }
+    .tabs { display:flex; gap:4px; margin-bottom:10px; background:#f3f4f6; border-radius:8px; padding:3px; }
+    .tab { flex:1; border:0; background:transparent; padding:6px 8px; border-radius:6px; font-size:12px; font-weight:600; color:var(--muted); cursor:pointer; }
+    .tab.on { background:#fff; color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.12); }
+    .legend { max-height:46vh; overflow:auto; }
+
+    /* Event stepper */
+    .evt-filter { width:100%; padding:8px 10px; margin-bottom:9px; border:1px solid var(--line); border-radius:8px; font-size:12px; outline:none; }
+    .evt-filter:focus { border-color:#9aa0a6; }
+    .evt-nav { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+    .evt-arrow { width:34px; height:34px; flex:0 0 auto; border:1px solid var(--line); background:#fff; border-radius:8px; font-size:13px; cursor:pointer; color:var(--ink); }
+    .evt-arrow:hover { background:#f3f4f6; }
+    .evt-cur { flex:1; text-align:center; min-width:0; }
+    .evt-name { font-weight:700; font-size:13px; line-height:1.2; }
+    .evt-idx { color:var(--muted); font-size:10px; font-variant-numeric:tabular-nums; }
+    .evt-venues { max-height:34vh; overflow:auto; }
+    .evt-venue { display:flex; align-items:center; gap:8px; padding:6px 4px; font-size:12px; cursor:pointer; border-radius:6px; }
+    .evt-venue:hover { background:#f3f4f6; }
+    .evt-venue .rdot { width:9px; height:9px; border-radius:2px; flex:0 0 auto; box-shadow:0 0 0 1px rgba(0,0,0,.12); }
+    .evt-venue .vz { color:var(--muted); font-size:10px; margin-left:auto; }
+    .legend-row { display:flex; align-items:center; gap:8px; margin:3px 0; padding:3px 6px; border-radius:6px; cursor:pointer; }
+    .legend-row:hover { background:#f3f4f6; }
+    .legend-row.on { background:#eef2ff; font-weight:600; }
+    .chip { width:11px; height:11px; border-radius:2px; flex:0 0 auto; box-shadow:0 0 0 1px rgba(0,0,0,.12); }
+    .count { color:var(--muted); margin-left:auto; font-variant-numeric:tabular-nums; font-size:11px; }
+    .toggle { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); cursor:pointer; }
+
+    .inset {
+      position:absolute; bottom:14px; left:14px; z-index:2;
+      width:300px; height:188px; background:var(--card);
+      border:1px solid var(--line); border-radius:10px; overflow:hidden;
+      box-shadow:0 6px 24px rgba(0,0,0,.12);
+    }
+    .inset #inset-map { position:absolute; inset:0; }
+    .inset .inset-title { position:absolute; top:6px; left:8px; z-index:3; font-size:10px; font-weight:700; letter-spacing:.4px; color:var(--muted); text-transform:uppercase; }
+
+    /* Isochrone travel-time bar */
+    .iso-bar { position:absolute; bottom:16px; left:50%; transform:translateX(-50%); z-index:4;
+      display:none; align-items:center; gap:12px; background:#fff; border:1px solid var(--line);
+      border-radius:12px; padding:8px 12px; box-shadow:0 6px 24px rgba(0,0,0,.16); font-size:12px;
+      flex-wrap:wrap; justify-content:center; max-width:94vw; }
+    .iso-bar.on { display:flex; }
+    .iso-modes { flex-wrap:wrap; }
+    .iso-label { color:var(--muted); } .iso-label b { color:var(--ink); }
+    .iso-modes { display:flex; gap:4px; }
+    .iso-modes button { border:1px solid var(--line); background:#fff; border-radius:7px; padding:5px 10px; font-size:12px; cursor:pointer; }
+    .iso-modes button.on { background:#111; color:#fff; border-color:#111; }
+    .iso-bands { color:var(--muted); font-variant-numeric:tabular-nums; }
+    .iso-close { border:0; background:transparent; cursor:pointer; color:var(--muted); font-size:14px; line-height:1; }
+    .iso-from-wrap { position:relative; }
+    .iso-from { width:248px; padding:8px 11px; border:1px solid var(--line); border-radius:8px; font-size:13px; outline:none; }
+    .iso-from:focus { border-color:#1d4ed8; box-shadow:0 0 0 3px rgba(29,78,216,.12); }
+    .iso-suggest { position:absolute; bottom:calc(100% + 6px); left:0; min-width:300px; max-width:80vw;
+      background:#fff; border:1px solid var(--line); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.2);
+      display:none; max-height:240px; overflow-y:auto; z-index:6; }
+    .iso-suggest.on { display:block; }
+    .iso-sug { padding:9px 12px; font-size:12px; cursor:pointer; border-bottom:1px solid #f3f4f6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .iso-sug:last-child { border-bottom:0; }
+    .iso-sug:hover, .iso-sug.on { background:#eef2ff; }
+    .origin-pin { width:28px; height:28px; border-radius:50%; background:#2563eb; color:#fff; font-weight:800;
+      font-size:14px; display:flex; align-items:center; justify-content:center; border:3px solid #fff; box-shadow:0 3px 10px rgba(0,0,0,.35); }
+
+    /* Draw-a-route tool */
+    .draw-bar { position:absolute; top:64px; left:50%; transform:translateX(-50%); z-index:4; }
+    #draw-toggle { background:#fff; border:1px solid var(--line); border-radius:10px; padding:8px 14px; font-size:13px; font-weight:600; cursor:pointer; box-shadow:0 6px 24px rgba(0,0,0,.14); }
+    #draw-toggle:hover { background:#f3f4f6; }
+    .draw-tools { display:flex; align-items:center; gap:10px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:8px 12px; box-shadow:0 6px 24px rgba(0,0,0,.16); font-size:12px; }
+    .draw-modes { display:flex; gap:4px; }
+    .draw-modes button { border:1px solid var(--line); background:#fff; border-radius:7px; padding:5px 9px; font-size:12px; cursor:pointer; }
+    .draw-modes button.on { background:#f97316; color:#fff; border-color:#f97316; }
+    .draw-stats { color:var(--muted); min-width:150px; font-variant-numeric:tabular-nums; }
+    .draw-tools > button { border:1px solid var(--line); background:#fff; border-radius:7px; padding:5px 9px; cursor:pointer; }
+    #draw-done { background:#111; color:#fff; border-color:#111; }
+    .wp-pin { width:24px; height:24px; border-radius:50%; background:#f97316; color:#fff; font-weight:700; font-size:12px;
+      display:flex; align-items:center; justify-content:center; border:2px solid #fff; box-shadow:0 2px 6px rgba(0,0,0,.3); cursor:grab; }
+
+    /* Venue detail (floor-plan) panel */
+    .vd-panel { position:absolute; top:12px; right:12px; z-index:4; width:230px; display:none;
+      background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 14px;
+      box-shadow:0 6px 24px rgba(0,0,0,.16); font-size:12px; }
+    .vd-panel.on { display:block; }
+    .vd-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
+    .vd-head b { font-size:13px; }
+    .vd-head button { border:0; background:transparent; cursor:pointer; color:var(--muted); font-size:14px; }
+    .vd-sports { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:10px; }
+    .vd-chip { font-size:10px; background:#eef2ff; color:#1d4ed8; border-radius:5px; padding:2px 6px; }
+    .vd-panel label { display:flex; align-items:center; gap:8px; color:var(--muted); margin-bottom:8px; }
+    .vd-panel input[type=range] { flex:1; }
+    .vd-align { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin-bottom:8px; }
+    .vd-align button { border:1px solid var(--line); background:#fff; border-radius:6px; padding:5px; cursor:pointer; font-size:12px; }
+    .vd-align button:hover { background:#f3f4f6; }
+    .vd-note { color:var(--muted); font-size:10px; line-height:1.4; }
+    .vd-note a { color:#2f6fed; cursor:pointer; }
+
+    .title-block { position:absolute; bottom:16px; right:16px; z-index:2; text-align:right; }
+    .title-block .t { font-size:26px; font-weight:800; letter-spacing:-.5px; line-height:1; text-shadow:0 1px 6px rgba(255,255,255,.8); }
+    .title-block .d { font-size:11px; color:var(--muted); margin-top:4px; }
+
+    /* Event/venue search widget */
+    .search { position:absolute; top:14px; left:50%; transform:translateX(-50%); z-index:4; width:380px; max-width:78vw; }
+    .search input { width:100%; padding:11px 14px; border-radius:10px; border:1px solid var(--line);
+      box-shadow:0 6px 24px rgba(0,0,0,.14); font-size:14px; outline:none; background:#fff; }
+    .search input:focus { border-color:#9aa0a6; }
+    .results { position:absolute; top:48px; left:0; right:0; background:#fff; border:1px solid var(--line);
+      border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.18); display:none; max-height:46vh; overflow-y:auto; }
+    .result { display:flex; align-items:center; gap:9px; padding:9px 12px; cursor:pointer; font-size:13px; border-bottom:1px solid #f3f4f6; }
+    .result:last-child { border-bottom:0; }
+    .result:hover, .result.on { background:#f3f4f6; }
+    .rdot { width:9px; height:9px; border-radius:2px; flex:0 0 auto; box-shadow:0 0 0 1px rgba(0,0,0,.12); }
+    .rlabel { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .rkind { font-size:9px; font-weight:700; text-transform:uppercase; letter-spacing:.4px; color:#9aa0a6; border:1px solid #e5e7eb; border-radius:4px; padding:1px 4px; flex:0 0 auto; }
+    .rsub { color:var(--muted); font-size:11px; margin-left:auto; text-align:right; white-space:nowrap; padding-left:8px; }
+
+    .mapboxgl-popup-content { border-radius:10px; padding:12px 14px; font-size:13px; box-shadow:0 6px 24px rgba(0,0,0,.18); }
+    .popup-name { font-weight:700; margin-bottom:1px; }
+    .popup-alt { color:var(--muted); font-size:11px; margin-bottom:6px; }
+    .popup-zone { display:inline-block; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.4px; padding:2px 6px; border-radius:4px; color:#fff; margin-bottom:6px; }
+    .popup-sports { font-size:12px; line-height:1.5; }
+    .popup-fp { margin-top:8px; width:100%; border:1px solid var(--line); background:#f3f4f6; border-radius:6px; padding:5px 8px; font-size:12px; font-weight:600; cursor:pointer; }
+    .popup-fp:hover { background:#e5e7eb; }
+
+    .token-gate { position:absolute; inset:0; z-index:5; display:none; align-items:center; justify-content:center; background:#f7f7f8; }
+    .token-gate .card { background:#fff; padding:24px; border-radius:12px; max-width:420px; box-shadow:0 8px 30px rgba(0,0,0,.15); }
+    .token-gate input { width:100%; padding:8px; margin-top:10px; border-radius:6px; border:1px solid var(--line); }
+    .token-gate button { margin-top:12px; padding:8px 16px; border:0; border-radius:6px; background:#111; color:#fff; cursor:pointer; }
+    .token-gate a { color:#2f6fed; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="callouts"></div>
+
+  <div class="search">
+    <input id="venue-search" type="text" autocomplete="off" spellcheck="false"
+           placeholder="🔍  Search a sport or venue — e.g. Basketball, Surfing, SoFi" />
+    <div class="results" id="search-results"></div>
+  </div>
+
+  <div class="panel">
+    <h1>LA28 Venues</h1>
+    <div class="tabs">
+      <button class="tab on" data-tab="zones">Zones</button>
+      <button class="tab" data-tab="events">Events</button>
+    </div>
+
+    <div id="tab-zones">
+      <div class="legend" id="legend"></div>
+      <label class="toggle"><input type="checkbox" id="name-toggle" /> Show sponsor names</label>
+    </div>
+
+    <div id="tab-events" style="display:none">
+      <input class="evt-filter" id="evt-filter" type="text" autocomplete="off" spellcheck="false"
+             placeholder="Filter events… e.g. cycling, *ball" />
+      <div class="evt-nav">
+        <button class="evt-arrow" id="evt-prev" aria-label="Previous event">◀</button>
+        <div class="evt-cur">
+          <div class="evt-name" id="evt-name">—</div>
+          <div class="evt-idx" id="evt-idx"></div>
+        </div>
+        <button class="evt-arrow" id="evt-next" aria-label="Next event">▶</button>
+      </div>
+      <div class="evt-venues" id="evt-venues"></div>
+      <label class="toggle"><input type="checkbox" id="evt-isolate" checked /> Isolate on map</label>
+    </div>
+  </div>
+
+  <div class="inset">
+    <div class="inset-title">National Venues</div>
+    <div id="inset-map"></div>
+  </div>
+
+  <div class="title-block">
+    <div class="t">LA28 OLYMPIC GAMES MAP</div>
+    <div class="d">Venue data per official map · subject to change</div>
+  </div>
+
+  <div class="draw-bar" id="draw-bar">
+    <button id="draw-toggle">✏ Draw a route</button>
+    <div class="draw-tools" id="draw-tools" style="display:none">
+      <div class="draw-modes" id="draw-modes">
+        <button data-p="walking" class="on">Walk</button>
+        <button data-p="cycling">Bike</button>
+        <button data-p="driving">Drive</button>
+      </div>
+      <span class="draw-stats" id="draw-stats">click the map to add points</span>
+      <button id="draw-undo">Undo</button>
+      <button id="draw-clear">Clear</button>
+      <button id="draw-done">Done</button>
+    </div>
+  </div>
+
+  <div class="vd-panel" id="vd-panel">
+    <div class="vd-head"><b id="vd-title">Floor plan</b><button id="vd-close" title="Close">✕</button></div>
+    <div class="vd-sports" id="vd-sports"></div>
+    <label>Opacity <input type="range" id="vd-op" min="0" max="100" value="85" /></label>
+    <div class="vd-align">
+      <button data-act="left" title="Move west">←</button>
+      <button data-act="up" title="Move north">↑</button>
+      <button data-act="down" title="Move south">↓</button>
+      <button data-act="right" title="Move east">→</button>
+      <button data-act="rotL" title="Rotate left">↺</button>
+      <button data-act="rotR" title="Rotate right">↻</button>
+      <button data-act="bigger" title="Scale up">＋</button>
+      <button data-act="smaller" title="Scale down">－</button>
+    </div>
+    <div class="vd-note">First placement is approximate — nudge/rotate to align the plan to the building. <a id="vd-copy">copy corners</a></div>
+  </div>
+
+  <div class="iso-bar" id="iso-bar">
+    <div class="iso-from-wrap">
+      <input id="iso-from" class="iso-from" type="text" autocomplete="off" placeholder="From address…" />
+      <div class="iso-suggest" id="iso-suggest"></div>
+    </div>
+    <span class="iso-label" id="iso-label">Reachable from <b>—</b></span>
+    <div class="iso-modes">
+      <button data-mode="transit" class="on">Transit</button>
+      <button data-mode="walk">Walk</button>
+      <button data-mode="bike">Bike</button>
+      <button data-mode="car">Drive</button>
+      <button data-mode="rideshare">Ride</button>
+    </div>
+    <span class="iso-bands" id="iso-info"></span>
+    <button class="iso-close" id="iso-close" title="Hide travel time">✕</button>
+  </div>
+
+  <div class="token-gate" id="token-gate">
+    <div class="card">
+      <strong>Mapbox access token needed</strong>
+      <p style="color:#6b7280;font-size:13px">
+        Paste your public token (<code>pk.…</code>) from
+        <a href="https://account.mapbox.com/access-tokens/" target="_blank">account.mapbox.com</a>.
+        Stored only in your browser's localStorage.
+      </p>
+      <input id="token-input" placeholder="pk.eyJ1Ijoi…" />
+      <button id="token-save">Load map</button>
+    </div>
+  </div>
+
+  <script>
+    // ---- Zone palette — exact LA28 brand hues, extracted from the official
+    // LA28OlympicGamesMap.pdf zone-label colors. ------------------------------
+    const ZONE_COLORS = {
+      "DTLA": "#FF008F", "Exposition Park": "#009FD7", "Inglewood": "#00DA00",
+      "Pasadena": "#EF031C", "Universal City": "#ED66C1", "Valley": "#FF2A00",
+      "Arcadia": "#71004C", "Pomona": "#892FB8", "Riviera": "#FF9C88",
+      "Whittier Narrows": "#33A120", "City of Industry": "#226C16",
+      "Venice": "#004D67", "Carson": "#00DFBF", "Long Beach": "#FAC800",
+      "Port of Los Angeles": "#803736", "Anaheim": "#1D6F5F",
+      "Trestles Beach": "#401B59", "UCLA": "#9AA0A6",
+      "OKC": "#751511",
+      "New York": "#FF6B00", "Columbus": "#FF6B00", "St. Louis": "#FF6B00",
+      "Nashville": "#FF6B00", "San José": "#FF6B00", "San Diego": "#FF6B00",
+    };
+    const DEFAULT_COLOR = "#9aa0a6";
+    const SOCAL = ["Greater LA", "Orange County"]; // shown on main map
+
+    // Venues with a georeferenced floor plan (venue-detail mode). Corners are a
+    // first-guess quad [TL,TR,BR,BL] in lng/lat; fine-tuned live via the panel.
+    const FLOORPLANS = {
+      "LA Convention Center Halls 1-3": {
+        image: "assets/lacc_level1.png",
+        sports: ["Fencing", "Judo", "Table Tennis", "Taekwondo", "Wrestling"],
+        corners: [[-118.2749, 34.0432], [-118.2651, 34.0432], [-118.2651, 34.0368], [-118.2749, 34.0368]],
+      },
+    };
+    // Long Beach convention complex — one campus map shared by its venues.
+    const LBCC = {
+      image: "assets/lbcc_campus_p2.png",
+      // Map re-rendered 90° CCW (north-up) + cropped to match LACC's look.
+      // Landscape quad (aspect ~1.29) centered on the complex.
+      corners: [[-118.1923, 33.76705], [-118.1853, 33.76705], [-118.1853, 33.76255], [-118.1923, 33.76255]],
+    };
+    [["Long Beach Arena", ["Handball"]],
+     ["Long Beach Target Shooting Hall", ["Shooting (Rifle & Pistol)"]],
+     ["Long Beach Aquatics Center", ["Artistic Swimming", "Water Polo"]],
+     ["Long Beach Climbing Theater", ["Sport Climbing"]]
+    ].forEach(([name, sports]) => { FLOORPLANS[name] = { ...LBCC, sports }; });
+    const zoneColor = (z) => ZONE_COLORS[z] || DEFAULT_COLOR;
+    const colorExpr = ["match", ["get", "zone"],
+      ...Object.entries(ZONE_COLORS).flatMap(([z, c]) => [z, c]), DEFAULT_COLOR];
+
+    const AIRPORTS = {
+      type: "FeatureCollection",
+      features: [
+        ["BUR", -118.358, 34.200], ["LAX", -118.408, 33.942],
+        ["LGB", -118.151, 33.818], ["SNA", -117.868, 33.676],
+      ].map(([code, lng, lat]) => ({
+        type: "Feature", properties: { code }, geometry: { type: "Point", coordinates: [lng, lat] },
+      })),
+    };
+    const COUNTIES = {
+      type: "FeatureCollection",
+      features: [
+        ["LOS ANGELES COUNTY", -118.55, 34.42], ["ORANGE COUNTY", -117.78, 33.66],
+      ].map(([name, lng, lat]) => ({
+        type: "Feature", properties: { name }, geometry: { type: "Point", coordinates: [lng, lat] },
+      })),
+    };
+
+    // ---- Token gate ---------------------------------------------------------
+    const params = new URLSearchParams(location.search);
+    let token = window.MAPBOX_TOKEN || params.get("token") || localStorage.getItem("mapbox_token");
+    if (!token) {
+      document.getElementById("token-gate").style.display = "flex";
+      document.getElementById("token-save").onclick = () => {
+        const v = document.getElementById("token-input").value.trim();
+        if (!v.startsWith("pk.")) { alert("That doesn't look like a public token (pk.…)"); return; }
+        localStorage.setItem("mapbox_token", v); location.reload();
+      };
+    } else {
+      boot(token);
+    }
+
+    let useCommonName = false; // toggle: official vs sponsor names
+
+    function boot(token) {
+      mapboxgl.accessToken = token;
+      const map = new mapboxgl.Map({
+        container: "map",
+        style: window.MAPBOX_STYLE || "mapbox://styles/mapbox/light-v11",
+        center: [-118.20, 33.95], zoom: 8.6,
+      });
+      map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), "top-right");
+
+      map.on("load", async () => {
+        const data = await (await fetch("../data/processed/venues.geojson")).json();
+        const socal = { type: "FeatureCollection", features: data.features.filter(f => SOCAL.includes(f.properties.region)) };
+
+        map.addSource("venues", { type: "geojson", data: socal });
+        map.addSource("airports", { type: "geojson", data: AIRPORTS });
+        map.addSource("counties", { type: "geojson", data: COUNTIES });
+
+        // County labels — quiet grey context, like the official map
+        map.addLayer({
+          id: "county-labels", type: "symbol", source: "counties",
+          layout: { "text-field": ["get", "name"], "text-size": 20, "text-letter-spacing": 0.18,
+                    "text-font": ["DIN Pro Bold", "Arial Unicode MS Bold"], "text-allow-overlap": true },
+          paint: { "text-color": "#CECECE", "text-halo-color": "#ffffff", "text-halo-width": 1 },
+        });
+
+        // Airports — teal circle + plane glyph
+        map.addLayer({
+          id: "airports", type: "circle", source: "airports",
+          paint: { "circle-radius": 9, "circle-color": "#00A791", "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 },
+        });
+        map.addLayer({
+          id: "airports-glyph", type: "symbol", source: "airports",
+          layout: { "text-field": "✈", "text-size": 11, "text-allow-overlap": true,
+                    "text-font": ["Arial Unicode MS Regular"] },
+          paint: { "text-color": "#ffffff" },
+        });
+
+        // Highlight ring — emphasizes the venues of the current "Events" sport
+        map.addLayer({
+          id: "venue-highlight", type: "circle", source: "venues",
+          filter: ["==", ["get", "official_name"], "__none__"],
+          paint: {
+            "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 11, 13, 28],
+            "circle-color": colorExpr, "circle-opacity": 0.28, "circle-blur": 0.25,
+          },
+        });
+
+        // Venue chips — square glyph colored by zone
+        map.addLayer({
+          id: "venue-chips", type: "symbol", source: "venues",
+          layout: {
+            "text-field": "■",
+            "text-font": ["Arial Unicode MS Regular"],
+            "text-size": ["interpolate", ["linear"], ["zoom"], 8, 13, 13, 22],
+            "text-allow-overlap": true, "text-ignore-placement": true,
+          },
+          paint: { "text-color": colorExpr, "text-halo-color": "#ffffff", "text-halo-width": 1.6 },
+        });
+
+        // Venue name labels (default view)
+        map.addLayer({
+          id: "venue-labels", type: "symbol", source: "venues", minzoom: 9,
+          layout: {
+            "text-field": ["get", "official_name"],
+            "text-size": 11, "text-offset": [0, 1.0], "text-anchor": "top",
+            "text-font": ["DIN Pro Medium", "Arial Unicode MS Regular"],
+            "text-optional": true,
+          },
+          paint: { "text-color": "#333", "text-halo-color": "#fff", "text-halo-width": 1.3 },
+        });
+
+
+        // Popup builder — shared by chip clicks and search selection
+        const openVenuePopup = (feature, lngLat) => {
+          const p = feature.properties;
+          const primary = useCommonName ? p.common_name : p.official_name;
+          const alt = (p.common_name !== p.official_name)
+            ? `${useCommonName ? "Official" : "Also known as"}: ${useCommonName ? p.official_name : p.common_name}` : "";
+          const sports = (p.sports || "").split(";").map(s => `• ${s}`).join("<br>");
+          return new mapboxgl.Popup({ offset: 12 })
+            .setLngLat(lngLat || feature.geometry.coordinates)
+            .setHTML(
+              `<div class="popup-name">${primary}</div>
+               ${alt ? `<div class="popup-alt">${alt}</div>` : ""}
+               <span class="popup-zone" style="background:${zoneColor(p.zone)}">${p.zone} Zone</span>
+               <div class="popup-sports">${sports}</div>
+               ${VenueDetail.has(p.official_name) ? `<button class="popup-fp" onclick="openFloorplan('${p.official_name}')">▸ Floor plan</button>` : ""}`)
+            .addTo(map);
+        };
+        map.on("click", "venue-chips", (e) => {
+          if (RouteDraw.isActive()) return; // in draw mode, clicks add waypoints
+          openVenuePopup(e.features[0], e.lngLat);
+          Iso.show(e.features[0].properties.official_name, e.features[0].geometry.coordinates);
+        });
+        map.on("mouseenter", "venue-chips", () => map.getCanvas().style.cursor = "pointer");
+        map.on("mouseleave", "venue-chips", () => map.getCanvas().style.cursor = "");
+
+        // Name toggle: official <-> sponsor
+        document.getElementById("name-toggle").onchange = (ev) => {
+          useCommonName = ev.target.checked;
+          map.setLayoutProperty("venue-labels", "text-field", ["get", useCommonName ? "common_name" : "official_name"]);
+        };
+
+        map.fitBounds([[-118.75, 33.30], [-117.55, 34.30]], { padding: 50, duration: 0 });
+        buildLegend(map, socal.features, openVenuePopup);
+        buildInset(token, data.features.filter(f => !SOCAL.includes(f.properties.region)));
+        setupSearch(map, data.features, openVenuePopup);
+        setupEventBrowser(map, socal.features, openVenuePopup);
+        await Iso.init(map);
+        VenueDetail.init(map);
+        RouteDraw.init(map);
+      });
+    }
+
+    // ---- Shared map helpers -------------------------------------------------
+    function flyToFeatures(map, fs, openVenuePopup, { popup = true } = {}) {
+      if (!fs.length) return;
+      if (fs.length === 1) {
+        const c = fs[0].geometry.coordinates;
+        map.flyTo({ center: c, zoom: 13.5, duration: 1100 });
+        if (popup) map.once("moveend", () => openVenuePopup(fs[0], c));
+      } else {
+        const b = new mapboxgl.LngLatBounds();
+        fs.forEach(f => b.extend(f.geometry.coordinates));
+        map.fitBounds(b, { padding: 110, maxZoom: 12.5, duration: 1100 });
+        if (popup) map.once("moveend", () => fs.slice(0, 4).forEach(f => openVenuePopup(f, f.geometry.coordinates)));
+      }
+    }
+
+    // Isolate a set of `features` (array): dim other chips, ring the selected
+    // ones, hide plain labels, and draw leader-line cards. Pass null to clear.
+    function setIsolation(map, features) {
+      const names = features ? features.map(f => f.properties.official_name) : null;
+      const onlyNames = names
+        ? ["in", ["get", "official_name"], ["literal", names]]
+        : ["==", ["get", "official_name"], "__none__"];
+      if (map.getLayer("venue-chips"))
+        map.setPaintProperty("venue-chips", "text-opacity",
+          names ? ["case", ["in", ["get", "official_name"], ["literal", names]], 1, 0.12] : 1);
+      if (map.getLayer("venue-labels"))
+        map.setLayoutProperty("venue-labels", "visibility", names ? "none" : "visible");
+      if (map.getLayer("venue-highlight")) map.setFilter("venue-highlight", onlyNames);
+      if (features && features.length) Callouts.show(map, features);
+      else Callouts.hide();
+    }
+
+    // Leader-line callout cards: an HTML overlay that projects each venue to the
+    // screen, fans cards out to the side of the cluster, de-collides them
+    // vertically, and draws a line from each venue dot to its card.
+    const Callouts = (() => {
+      let svg, items = [], map = null, onMove = null;
+      const SVGNS = "http://www.w3.org/2000/svg";
+      const container = () => document.getElementById("callouts");
+
+      function show(m, features) {
+        hide();
+        map = m;
+        const root = container();
+        svg = document.createElementNS(SVGNS, "svg");
+        svg.setAttribute("class", "callout-svg");
+        root.appendChild(svg);
+        for (const f of features) {
+          const p = f.properties, color = zoneColor(p.zone);
+          const line = document.createElementNS(SVGNS, "line");
+          line.setAttribute("class", "callout-line"); line.setAttribute("stroke", color);
+          const dot = document.createElementNS(SVGNS, "circle");
+          dot.setAttribute("class", "callout-dot"); dot.setAttribute("r", "4"); dot.setAttribute("fill", color);
+          svg.appendChild(line); svg.appendChild(dot);
+          const card = document.createElement("div");
+          card.className = "callout-card"; card.style.borderLeftColor = color;
+          card.innerHTML = `<div class="cc-name">${p.official_name}</div>` +
+            `<div class="cc-sports">${(p.sports || "").split(";").map(s => `<div>${s.trim()}</div>`).join("")}</div>`;
+          root.appendChild(card);
+          items.push({ f, card, line, dot });
+        }
+        reflow();
+        onMove = () => reflow();
+        map.on("move", onMove);
+        window.addEventListener("resize", onMove);
+      }
+
+      function hide() {
+        if (map && onMove) { map.off("move", onMove); window.removeEventListener("resize", onMove); }
+        for (const it of items) it.card.remove();
+        if (svg) svg.remove();
+        items = []; svg = null; onMove = null; map = null;
+      }
+
+      function reflow() {
+        if (!map || !items.length) return;
+        const { width, height } = map.getContainer().getBoundingClientRect();
+        svg.setAttribute("width", width); svg.setAttribute("height", height);
+        const pts = items.map(it => map.project(it.f.geometry.coordinates));
+        const cx = pts.reduce((a, p) => a + p.x, 0) / pts.length;
+        const rows = items.map((it, i) => ({ it, p: pts[i], side: pts[i].x <= cx ? "L" : "R" }));
+        for (const side of ["L", "R"]) {
+          const group = rows.filter(r => r.side === side).sort((a, b) => a.p.y - b.p.y);
+          let lastBottom = -Infinity;
+          for (const { it, p } of group) {
+            const w = it.card.offsetWidth || 150, h = it.card.offsetHeight || 48;
+            let x = side === "L" ? p.x - w - 40 : p.x + 40;
+            x = Math.max(8, Math.min(x, width - w - 8));        // keep on-screen
+            let y = p.y - h / 2;
+            if (y < lastBottom + 8) y = lastBottom + 8;         // push down to avoid overlap
+            y = Math.max(8, Math.min(y, height - h - 8));
+            lastBottom = y + h;
+            it.card.style.left = `${x}px`; it.card.style.top = `${y}px`;
+            const ax = side === "L" ? x + w : x, ay = y + h / 2;
+            it.line.setAttribute("x1", p.x); it.line.setAttribute("y1", p.y);
+            it.line.setAttribute("x2", ax); it.line.setAttribute("y2", ay);
+            it.dot.setAttribute("cx", p.x); it.dot.setAttribute("cy", p.y);
+          }
+        }
+      }
+
+      return { show, hide };
+    })();
+
+    // Travel: isochrone reachability from a venue, OR point-to-point routing
+    // from a typed "From" address (drive/walk/bike via Mapbox Directions).
+    const Iso = (() => {
+      const RAMP = { 15: "#0868ac", 30: "#43a2ca", 45: "#7bccc4", 60: "#c7e9b4" };
+      const MB = { walk: "walking", bike: "cycling", car: "driving-traffic" };
+      const TRANSIT_URL = window.TRANSIT_API || "/api/route"; // prod: Apache proxies /api/ → uvicorn:8001
+      const PICKUP_MIN = 4;
+      const LABELS = { transit: "Transit", walk: "Walk", bike: "Bike", car: "Drive", rideshare: "Ride" };
+      let map = null, mode = "transit", venue = null, venueCoords = null;
+      let origin = null, originMarker = null, results = {}, ready = false;
+      let sugItems = [], sugActive = -1, sugTimer = null;
+
+      async function init(m) {
+        map = m;
+        let data = null;
+        try {
+          const r = await fetch("../data/processed/isochrones.geojson");
+          if (r.ok) data = await r.json();
+        } catch (e) { /* no isochrones yet */ }
+        if (data && data.features.length) {
+          data.features.sort((a, b) => b.properties.minutes - a.properties.minutes);
+          map.addSource("isochrones", { type: "geojson", data });
+          const hidden = ["==", ["get", "venue"], "__none__"];
+          map.addLayer({
+            id: "iso-fill", type: "fill", source: "isochrones", filter: hidden,
+            paint: {
+              "fill-color": ["match", ["get", "minutes"], 15, RAMP[15], 30, RAMP[30], 45, RAMP[45], 60, RAMP[60], "#ccc"],
+              "fill-opacity": 0.35,
+            },
+          }, "venue-highlight");
+          map.addLayer({
+            id: "iso-outline", type: "line", source: "isochrones", filter: hidden,
+            paint: { "line-color": "#08589e", "line-width": 0.6, "line-opacity": 0.35 },
+          }, "venue-highlight");
+          hasIso = true;
+        }
+        // route layers (always available, for the directions feature)
+        map.addSource("route", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+        map.addLayer({ id: "route-casing", type: "line", source: "route",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": "#ffffff",
+            "line-width": ["interpolate", ["linear"], ["zoom"], 10, 8, 15, 12], "line-opacity": 0.95 } }, "venue-highlight");
+        map.addLayer({ id: "route-line", type: "line", source: "route",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": "#2563eb",
+            "line-width": ["interpolate", ["linear"], ["zoom"], 10, 5, 15, 8] } }, "venue-highlight");
+
+        document.querySelectorAll(".iso-modes button").forEach(b => b.onclick = () => selectMode(b.dataset.mode));
+        document.getElementById("iso-close").onclick = clear;
+        const fromEl = document.getElementById("iso-from");
+        fromEl.addEventListener("input", () => {
+          const q = fromEl.value.trim();
+          clearTimeout(sugTimer);
+          if (q.length < 3) { renderSuggest([]); return; }
+          sugTimer = setTimeout(async () => renderSuggest(await geocodeSuggest(q)), 220);
+        });
+        fromEl.addEventListener("keydown", (ev) => {
+          if (ev.key === "ArrowDown") { sugActive = Math.min(sugActive + 1, sugItems.length - 1); highlightSuggest(); ev.preventDefault(); }
+          else if (ev.key === "ArrowUp") { sugActive = Math.max(sugActive - 1, 0); highlightSuggest(); ev.preventDefault(); }
+          else if (ev.key === "Enter") { sugItems.length ? pickSuggest(sugItems[sugActive >= 0 ? sugActive : 0]) : setOriginFromText(fromEl.value); }
+          else if (ev.key === "Escape") { renderSuggest([]); }
+        });
+        document.addEventListener("click", (ev) => { if (!ev.target.closest(".iso-from-wrap")) renderSuggest([]); });
+        ready = true;
+      }
+
+      const info = () => document.getElementById("iso-info");
+      const label = () => document.getElementById("iso-label");
+      const bandsLegend = () => [15, 30, 45, 60].map(m =>
+        `<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${RAMP[m]};margin:0 3px 0 8px;vertical-align:middle"></span>${m}`).join("") + " min";
+      const fmtMin = x => x == null ? "—" : (x < 60 ? `${Math.round(x)}m` :
+        `${Math.floor(x / 60)}h${Math.round(x % 60) ? Math.round(x % 60) + "m" : ""}`);
+
+      function setRoute(geom) {
+        map.getSource("route").setData(geom
+          ? { type: "Feature", geometry: geom, properties: {} }
+          : { type: "FeatureCollection", features: [] });
+      }
+      function isoFilter(v) {
+        const f = ["all", ["==", ["get", "venue"], v || "__none__"], ["==", ["get", "mode"], mode]];
+        if (map.getLayer("iso-fill")) map.setFilter("iso-fill", f);
+        if (map.getLayer("iso-outline")) map.setFilter("iso-outline", f);
+      }
+      function fitTo(geom) {
+        const b = new mapboxgl.LngLatBounds();
+        const coords = geom.type === "LineString" ? geom.coordinates
+          : geom.type === "MultiLineString" ? geom.coordinates.flat() : [];
+        coords.forEach(c => b.extend(c));
+        if (origin) b.extend(origin);
+        if (venueCoords) b.extend(venueCoords);
+        if (!b.isEmpty()) map.fitBounds(b, { padding: 90, duration: 800 });
+      }
+
+      // Typeahead: live address/POI suggestions from Mapbox geocoding.
+      async function geocodeSuggest(q) {
+        const url = `https://api.mapbox.com/search/geocode/v6/forward?q=${encodeURIComponent(q)}`
+          + `&limit=5&autocomplete=true&country=us&proximity=-118.3,34.05&access_token=${mapboxgl.accessToken}`;
+        const d = await (await fetch(url)).json();
+        return (d.features || []).map(f => ({
+          label: f.properties.full_address || f.properties.name,
+          coords: f.geometry.coordinates,
+        })).filter(s => s.label);
+      }
+      function renderSuggest(list) {
+        const box = document.getElementById("iso-suggest");
+        sugItems = list; sugActive = -1;
+        if (!list.length) { box.classList.remove("on"); box.innerHTML = ""; return; }
+        box.innerHTML = list.map((s, i) => `<div class="iso-sug" data-i="${i}">${s.label}</div>`).join("");
+        box.classList.add("on");
+        [...box.children].forEach(el => el.onclick = () => pickSuggest(sugItems[+el.dataset.i]));
+      }
+      function highlightSuggest() {
+        [...document.getElementById("iso-suggest").children].forEach((el, i) => el.classList.toggle("on", i === sugActive));
+      }
+      function setOrigin(coords) {
+        origin = coords;
+        originMarker?.remove();
+        const el = document.createElement("div"); el.className = "origin-pin"; el.textContent = "A";
+        originMarker = new mapboxgl.Marker({ element: el }).setLngLat(coords).addTo(map);
+        computeAll();
+      }
+      function pickSuggest(s) {
+        if (!s) return;
+        document.getElementById("iso-from").value = s.label;
+        renderSuggest([]);
+        setOrigin(s.coords);
+      }
+      async function setOriginFromText(q) {
+        q = q.trim();
+        if (!q) { origin = null; results = {}; originMarker?.remove(); originMarker = null; renderSuggest([]); updateButtons(); selectMode(mode); return; }
+        info().textContent = "finding address…";
+        const list = await geocodeSuggest(q);
+        if (!list.length) { info().textContent = "address not found"; return; }
+        pickSuggest(list[0]);
+      }
+
+      // --- per-mode trip computation -------------------------------------
+      async function mbRoute(profile) {
+        try {
+          const url = `https://api.mapbox.com/directions/v5/mapbox/${profile}/`
+            + `${origin.join(",")};${venueCoords.join(",")}?overview=full&geometries=geojson`
+            + `&access_token=${mapboxgl.accessToken}`;
+          const j = await (await fetch(url)).json();
+          const r = j.routes && j.routes[0];
+          return r ? { minutes: r.duration / 60, km: r.distance / 1000, geometry: r.geometry } : null;
+        } catch (e) { return null; }
+      }
+      async function transitRoute() {
+        try {
+          const url = `${TRANSIT_URL}?from_lng=${origin[0]}&from_lat=${origin[1]}`
+            + `&to_lng=${venueCoords[0]}&to_lat=${venueCoords[1]}`;
+          const j = await (await fetch(url)).json();
+          if (j.error || j.minutes == null) return { unavailable: true };
+          return { minutes: j.minutes, km: j.distance_km, geometry: j.geometry, transfers: j.transfers };
+        } catch (e) { return { unavailable: true }; } // service not running
+      }
+      const fareEstimate = (km, min) => Math.round(2.5 + 1.75 * (km / 1.609) + 0.35 * min);
+
+      async function computeAll() {
+        if (!venue || !origin) return;
+        setButtonsBusy();
+        const [car, walk, bike, transit] = await Promise.all(
+          [mbRoute(MB.car), mbRoute(MB.walk), mbRoute(MB.bike), transitRoute()]);
+        results = { car, walk, bike, transit };
+        if (car) results.rideshare = { minutes: car.minutes + PICKUP_MIN, km: car.km,
+          geometry: car.geometry, fare: fareEstimate(car.km, car.minutes) };
+        updateButtons();
+        if (!results[mode] || results[mode].unavailable) mode = "car";
+        selectMode(mode);
+      }
+
+      function setButtonsBusy() {
+        document.querySelectorAll(".iso-modes button").forEach(b => b.innerHTML = `${LABELS[b.dataset.mode]} · …`);
+      }
+      function updateButtons() {
+        document.querySelectorAll(".iso-modes button").forEach(b => {
+          const m = b.dataset.mode, r = results[m];
+          let t = LABELS[m];
+          if (origin) {
+            if (!r) t += " · …";
+            else if (r.unavailable) t += " · —";
+            else t += ` · ${fmtMin(r.minutes)}` + (m === "rideshare" && r.fare ? ` ~$${r.fare}` : "");
+          }
+          b.innerHTML = t;
+        });
+      }
+
+      function drawRoute() {
+        const r = results[mode];
+        isoFilter(null);
+        label().innerHTML = `<b>${LABELS[mode]}</b> to ${venue}`;
+        if (!r) { info().textContent = "…"; return; }
+        if (r.unavailable) {
+          setRoute(null);
+          info().innerHTML = mode === "transit"
+            ? "transit service offline — run it on :8001" : "unavailable";
+          return;
+        }
+        setRoute(r.geometry);
+        let txt = `${fmtMin(r.minutes)} · ${(r.km / 1.609).toFixed(1)} mi`;
+        if (mode === "car") txt += " · live traffic";
+        if (mode === "rideshare") txt += ` · ~$${r.fare} est`;
+        if (mode === "transit" && r.transfers != null) txt += ` · ${r.transfers} transfer${r.transfers === 1 ? "" : "s"}`;
+        info().innerHTML = txt;
+        fitTo(r.geometry);
+      }
+
+      function selectMode(m) {
+        mode = m;
+        document.querySelectorAll(".iso-modes button").forEach(b => b.classList.toggle("on", b.dataset.mode === m));
+        if (origin) { drawRoute(); return; }
+        // no origin → reachability isochrone view
+        setRoute(null);
+        label().innerHTML = `Reachable from <b>${venue}</b>`;
+        if (m === "rideshare") { isoFilter(null); info().textContent = "enter a From address to estimate a ride"; return; }
+        isoFilter(venue);
+        info().innerHTML = bandsLegend();
+      }
+
+      function show(v, coords) {
+        if (!ready) return;
+        venue = v; venueCoords = coords; results = {};
+        document.querySelector(".iso-bar").classList.add("on");
+        updateButtons();
+        if (origin) computeAll(); else selectMode(mode);
+      }
+      function clear() {
+        venue = null; origin = null; results = {};
+        originMarker?.remove(); originMarker = null;
+        setRoute(null); isoFilter(null);
+        document.querySelector(".iso-bar").classList.remove("on");
+        document.getElementById("iso-from").value = "";
+        renderSuggest([]);
+        updateButtons();
+      }
+      return { init, show, clear, isReady: () => ready };
+    })();
+
+    // Venue detail: overlay a georeferenced floor plan with a live alignment
+    // tool (opacity / nudge / rotate / scale). Mapbox image source warps the
+    // raster into a 4-corner quad we mutate via setCoordinates().
+    const VenueDetail = (() => {
+      const SRC = "vd-plan", LAYER = "vd-plan-layer";
+      const M_PER_DEG_LAT = 111320;
+      let map = null, corners = null;
+
+      function init(m) {
+        map = m;
+        document.getElementById("vd-close").onclick = close;
+        document.getElementById("vd-op").oninput = (e) =>
+          map.getLayer(LAYER) && map.setPaintProperty(LAYER, "raster-opacity", +e.target.value / 100);
+        document.querySelectorAll(".vd-align button").forEach(b => b.onclick = () => act(b.dataset.act));
+        document.getElementById("vd-copy").onclick = () => {
+          navigator.clipboard?.writeText(JSON.stringify(corners.map(c => c.map(n => +n.toFixed(6)))));
+          document.getElementById("vd-copy").textContent = "copied ✓";
+        };
+      }
+
+      const centroid = () => [
+        corners.reduce((s, c) => s + c[0], 0) / 4,
+        corners.reduce((s, c) => s + c[1], 0) / 4];
+      const mPerDegLng = (lat) => Math.cos(lat * Math.PI / 180) * M_PER_DEG_LAT;
+
+      // Transform corner offsets in local metres around the centroid.
+      function transform(fn) {
+        const [cl, ca] = centroid();
+        const kx = mPerDegLng(ca);
+        corners = corners.map(([lng, lat]) => {
+          let x = (lng - cl) * kx, y = (lat - ca) * M_PER_DEG_LAT;
+          [x, y] = fn(x, y);
+          return [cl + x / kx, ca + y / M_PER_DEG_LAT];
+        });
+        map.getSource(SRC).setCoordinates(corners);
+      }
+      function act(a) {
+        const [, ca] = centroid(), kx = mPerDegLng(ca), STEP = 8;
+        if (a === "up") corners = corners.map(c => [c[0], c[1] + STEP / M_PER_DEG_LAT]);
+        else if (a === "down") corners = corners.map(c => [c[0], c[1] - STEP / M_PER_DEG_LAT]);
+        else if (a === "left") corners = corners.map(c => [c[0] - STEP / kx, c[1]]);
+        else if (a === "right") corners = corners.map(c => [c[0] + STEP / kx, c[1]]);
+        else if (a === "rotL" || a === "rotR") {
+          const r = (a === "rotL" ? 2 : -2) * Math.PI / 180;
+          return transform((x, y) => [x * Math.cos(r) - y * Math.sin(r), x * Math.sin(r) + y * Math.cos(r)]);
+        } else if (a === "bigger") return transform((x, y) => [x * 1.03, y * 1.03]);
+        else if (a === "smaller") return transform((x, y) => [x * 0.97, y * 0.97]);
+        map.getSource(SRC).setCoordinates(corners);
+      }
+
+      const venueLayers = ["venue-chips", "venue-labels"];
+      function declutter(hide) {
+        venueLayers.forEach(id => map.getLayer(id) &&
+          map.setLayoutProperty(id, "visibility", hide ? "none" : "visible"));
+      }
+
+      function open(name) {
+        const plan = FLOORPLANS[name];
+        if (!plan || !map) return;
+        // Clear the rest of the UI so only the floor plan shows.
+        document.querySelectorAll(".mapboxgl-popup").forEach(p => p.remove());
+        Iso.clear();
+        setIsolation(map, null);
+        declutter(true);
+        corners = plan.corners.map(c => c.slice());
+        if (!map.getSource(SRC)) {
+          map.addSource(SRC, { type: "image", url: plan.image, coordinates: corners });
+          map.addLayer({ id: LAYER, type: "raster", source: SRC,
+            paint: { "raster-opacity": 0.85, "raster-fade-duration": 0 } }, "venue-highlight");
+        } else {
+          map.getSource(SRC).updateImage({ url: plan.image, coordinates: corners });
+          map.setLayoutProperty(LAYER, "visibility", "visible");
+        }
+        document.getElementById("vd-op").value = 85;
+        map.setPaintProperty(LAYER, "raster-opacity", 0.85);
+        document.getElementById("vd-title").textContent = `${name} — floor plan`;
+        document.getElementById("vd-sports").innerHTML = plan.sports.map(s => `<span class="vd-chip">${s}</span>`).join("");
+        document.getElementById("vd-copy").textContent = "copy corners";
+        document.getElementById("vd-panel").classList.add("on");
+        const b = new mapboxgl.LngLatBounds();
+        corners.forEach(c => b.extend(c));
+        map.fitBounds(b, { padding: 80, duration: 900 });
+      }
+      function close() {
+        if (map?.getLayer(LAYER)) map.setLayoutProperty(LAYER, "visibility", "none");
+        declutter(false); // bring the venue pins back
+        document.getElementById("vd-panel").classList.remove("on");
+      }
+      return { init, open, close, has: (name) => !!FLOORPLANS[name] };
+    })();
+    window.openFloorplan = (name) => VenueDetail.open(name);
+
+    // Draw-a-route: click waypoints → Mapbox Directions snaps them to streets,
+    // drag pins to adjust. The Mapbox-native take on route_snapper.
+    const RouteDraw = (() => {
+      const NAMES = { walking: "Walk", cycling: "Bike", driving: "Drive" };
+      let map = null, active = false, profile = "walking", wps = [];
+      const empty = () => ({ type: "FeatureCollection", features: [] });
+      const stats = () => document.getElementById("draw-stats");
+
+      function init(m) {
+        map = m;
+        map.addSource("draw-route", { type: "geojson", data: empty() });
+        map.addLayer({ id: "draw-casing", type: "line", source: "draw-route",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": "#fff", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 8, 15, 12], "line-opacity": 0.95 } });
+        map.addLayer({ id: "draw-line", type: "line", source: "draw-route",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": "#f97316", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 5, 15, 8] } });
+        document.getElementById("draw-toggle").onclick = enable;
+        document.getElementById("draw-done").onclick = disable;
+        document.getElementById("draw-undo").onclick = undo;
+        document.getElementById("draw-clear").onclick = clearAll;
+        document.querySelectorAll("#draw-modes button").forEach(b => b.onclick = () => setProfile(b.dataset.p));
+        map.on("click", (e) => { if (active) tryAdd([e.lngLat.lng, e.lngLat.lat]); });
+      }
+      function enable() {
+        active = true;
+        document.getElementById("draw-toggle").style.display = "none";
+        document.getElementById("draw-tools").style.display = "flex";
+        map.getCanvas().style.cursor = "crosshair";
+      }
+      function disable() {
+        active = false;
+        document.getElementById("draw-toggle").style.display = "";
+        document.getElementById("draw-tools").style.display = "none";
+        map.getCanvas().style.cursor = "";
+      }
+      function tryAdd(lngLat) {
+        const p = map.project(lngLat); // ignore clicks on an existing pin (avoids dupes)
+        if (wps.some(w => { const q = map.project(w.lngLat); return Math.hypot(q.x - p.x, q.y - p.y) < 16; })) return;
+        const el = document.createElement("div"); el.className = "wp-pin"; el.textContent = wps.length + 1;
+        const marker = new mapboxgl.Marker({ element: el, draggable: true }).setLngLat(lngLat).addTo(map);
+        const wp = { lngLat, marker };
+        marker.on("drag", () => { const ll = marker.getLngLat(); wp.lngLat = [ll.lng, ll.lat]; });
+        marker.on("dragend", recompute);
+        wps.push(wp);
+        recompute();
+      }
+      function undo() { wps.pop()?.marker.remove(); wps.forEach((w, i) => w.marker.getElement().textContent = i + 1); recompute(); }
+      function clearAll() { wps.forEach(w => w.marker.remove()); wps = []; recompute(); }
+      function setProfile(p) {
+        profile = p;
+        document.querySelectorAll("#draw-modes button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
+        recompute();
+      }
+      async function recompute() {
+        if (wps.length < 2) {
+          map.getSource("draw-route").setData(empty());
+          stats().textContent = wps.length ? "add another point…" : "click the map to add points";
+          return;
+        }
+        stats().textContent = "routing…";
+        const coords = wps.map(w => w.lngLat.join(",")).join(";");
+        const url = `https://api.mapbox.com/directions/v5/mapbox/${profile}/${coords}?overview=full&geometries=geojson&access_token=${mapboxgl.accessToken}`;
+        let route = null;
+        try { const j = await (await fetch(url)).json(); route = j.routes && j.routes[0]; } catch (e) { /* ignore */ }
+        if (!route) { stats().textContent = "no route found"; map.getSource("draw-route").setData(empty()); return; }
+        map.getSource("draw-route").setData({ type: "Feature", geometry: route.geometry, properties: {} });
+        stats().textContent = `${NAMES[profile]}: ${(route.distance / 1609).toFixed(1)} mi · ${Math.round(route.duration / 60)} min`;
+      }
+      return { init, isActive: () => active };
+    })();
+
+    // ---- Events tab: step through sports with ◀ ▶ -------------------------
+    function setupEventBrowser(map, features, openVenuePopup) {
+      const sportMap = new Map();
+      for (const f of features)
+        for (const s of (f.properties.sports || "").split(";").map(x => x.trim()).filter(Boolean)) {
+          if (!sportMap.has(s)) sportMap.set(s, []);
+          sportMap.get(s).push(f);
+        }
+      const allSports = [...sportMap.keys()].sort((a, b) => a.localeCompare(b));
+      let working = allSports.slice(); // current filtered list
+      let i = 0;
+
+      const nameEl = document.getElementById("evt-name");
+      const idxEl = document.getElementById("evt-idx");
+      const venuesEl = document.getElementById("evt-venues");
+      const isolateEl = document.getElementById("evt-isolate");
+      const filterEl = document.getElementById("evt-filter");
+
+      const renderDOM = () => {
+        if (!working.length) {
+          nameEl.textContent = "No matching events";
+          idxEl.textContent = "0 / 0";
+          venuesEl.innerHTML = "";
+          return;
+        }
+        const fs = sportMap.get(working[i]);
+        nameEl.textContent = working[i];
+        idxEl.textContent = `${i + 1} / ${working.length} · ${fs.length} venue${fs.length > 1 ? "s" : ""}`;
+        venuesEl.innerHTML = fs.map((f, k) => {
+          const p = f.properties;
+          return `<div class="evt-venue" data-k="${k}">
+              <span class="rdot" style="background:${zoneColor(p.zone)}"></span>
+              <span>${p.official_name}</span><span class="vz">${p.zone}</span>
+            </div>`;
+        }).join("");
+        [...venuesEl.children].forEach(el =>
+          el.onclick = () => flyToFeatures(map, [fs[+el.dataset.k]], openVenuePopup, { popup: false }));
+      };
+      const applyMap = (fly) => {
+        if (!working.length) { setIsolation(map, null); return; }
+        const fs = sportMap.get(working[i]);
+        setIsolation(map, isolateEl.checked ? fs : null);
+        if (fly) flyToFeatures(map, fs, openVenuePopup, { popup: false });
+      };
+      const show = (fly = true) => { renderDOM(); applyMap(fly); };
+
+      // Wildcard filter: plain substring, with '*' as a wildcard (e.g. "*ball").
+      filterEl.addEventListener("input", () => {
+        const q = filterEl.value.trim().toLowerCase();
+        if (!q) working = allSports.slice();
+        else {
+          const re = new RegExp(q.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*"));
+          working = allSports.filter(s => re.test(s.toLowerCase()));
+        }
+        i = 0;
+        renderDOM(); // narrow the list without flying on each keystroke
+      });
+
+      document.getElementById("evt-prev").onclick = () => { if (working.length) { i = (i - 1 + working.length) % working.length; show(); } };
+      document.getElementById("evt-next").onclick = () => { if (working.length) { i = (i + 1) % working.length; show(); } };
+      isolateEl.onchange = () => applyMap(false);
+
+      // Tab switching
+      const tabs = document.querySelectorAll(".tab");
+      tabs.forEach(tab => tab.onclick = () => {
+        tabs.forEach(t => t.classList.toggle("on", t === tab));
+        const events = tab.dataset.tab === "events";
+        document.getElementById("tab-events").style.display = events ? "" : "none";
+        document.getElementById("tab-zones").style.display = events ? "none" : "";
+        if (events) show(); else setIsolation(map, null);
+      });
+
+      renderDOM(); // prime the DOM only — no map dimming until the Events tab is opened
+    }
+
+    // ---- Event/venue search -------------------------------------------------
+    function setupSearch(map, features, openVenuePopup) {
+      const input = document.getElementById("venue-search");
+      const box = document.getElementById("search-results");
+
+      // One entry per unique sport (carrying all its venues) + one per venue.
+      const sportMap = new Map();
+      for (const f of features)
+        for (const s of (f.properties.sports || "").split(";").map(x => x.trim()).filter(Boolean)) {
+          if (!sportMap.has(s)) sportMap.set(s, []);
+          sportMap.get(s).push(f);
+        }
+      const entries = [];
+      for (const [s, fs] of sportMap)
+        entries.push({ kind: "sport", label: s, features: fs, zone: fs[0].properties.zone,
+          sub: fs.length > 1 ? `${fs.length} venues` : `${fs[0].properties.official_name}`,
+          hay: s.toLowerCase() });
+      for (const f of features) {
+        const p = f.properties;
+        entries.push({ kind: "venue", label: p.official_name, features: [f], zone: p.zone,
+          sub: p.common_name !== p.official_name ? p.common_name : `${p.zone} Zone`,
+          hay: `${p.official_name} ${p.common_name}`.toLowerCase() });
+      }
+      const allSports = entries.filter(e => e.kind === "sport").sort((a, b) => a.label.localeCompare(b.label));
+
+      let current = [], active = -1;
+
+      const render = (list) => {
+        current = list; active = -1;
+        if (!list.length) { box.style.display = "none"; box.innerHTML = ""; return; }
+        box.innerHTML = list.map((e, i) =>
+          `<div class="result" data-i="${i}">
+             <span class="rdot" style="background:${zoneColor(e.zone)}"></span>
+             <span class="rkind">${e.kind}</span>
+             <span class="rlabel">${e.label}</span>
+             <span class="rsub">${e.sub}</span>
+           </div>`).join("");
+        box.style.display = "block";
+        [...box.children].forEach(el => { el.onclick = () => choose(current[+el.dataset.i]); });
+      };
+
+      const search = (q) => {
+        q = q.trim().toLowerCase();
+        if (!q) { render(allSports); return; }
+        const starts = [], incl = [];
+        for (const e of entries) {
+          const idx = e.hay.indexOf(q);
+          if (idx === 0) starts.push(e);
+          else if (idx > 0) incl.push(e);
+        }
+        render([...starts, ...incl].slice(0, 12));
+      };
+
+      const choose = (e) => {
+        if (!e) return;
+        input.value = e.label;
+        render([]);
+        setIsolation(map, null); // clear any Events-tab isolation
+        flyToFeatures(map, e.features, openVenuePopup);
+        if (e.features.length === 1) Iso.show(e.features[0].properties.official_name, e.features[0].geometry.coordinates);
+      };
+
+      const highlight = () => [...box.children].forEach((el, i) => el.classList.toggle("on", i === active));
+
+      input.addEventListener("input", () => search(input.value));
+      input.addEventListener("focus", () => search(input.value));
+      input.addEventListener("keydown", (ev) => {
+        if (ev.key === "ArrowDown") { active = Math.min(active + 1, current.length - 1); highlight(); ev.preventDefault(); }
+        else if (ev.key === "ArrowUp") { active = Math.max(active - 1, 0); highlight(); ev.preventDefault(); }
+        else if (ev.key === "Enter") { choose(current[active >= 0 ? active : 0]); }
+        else if (ev.key === "Escape") { render([]); input.blur(); }
+      });
+      document.addEventListener("click", (ev) => { if (!ev.target.closest(".search")) render([]); });
+    }
+
+    // ---- Inset: national venues (OKC + soccer prelims) ----------------------
+    function buildInset(token, nationalFeatures) {
+      const inset = new mapboxgl.Map({
+        container: "inset-map", style: "mapbox://styles/mapbox/light-v11",
+        center: [-96, 38], zoom: 2.4, interactive: false, attributionControl: false,
+      });
+      inset.on("load", () => {
+        inset.addSource("national", { type: "geojson", data: { type: "FeatureCollection", features: nationalFeatures } });
+        inset.addLayer({
+          id: "national-dots", type: "circle", source: "national",
+          paint: { "circle-radius": 5, "circle-color": colorExpr, "circle-stroke-color": "#fff", "circle-stroke-width": 1.2 },
+        });
+        inset.addLayer({
+          id: "national-labels", type: "symbol", source: "national",
+          layout: { "text-field": ["get", "city"], "text-size": 9, "text-offset": [0, 0.9], "text-anchor": "top",
+                    "text-font": ["DIN Pro Medium", "Arial Unicode MS Regular"] },
+          paint: { "text-color": "#555", "text-halo-color": "#fff", "text-halo-width": 1 },
+        });
+      });
+    }
+
+    // ---- Legend -------------------------------------------------------------
+    function buildLegend(map, features, openVenuePopup) {
+      const byZone = {};
+      for (const f of features) (byZone[f.properties.zone] ||= []).push(f);
+      const el = document.getElementById("legend");
+      el.innerHTML = Object.keys(byZone).sort()
+        .map((z) => `<div class="legend-row" data-zone="${z}">
+            <span class="chip" style="background:${zoneColor(z)}"></span>
+            <span>${z}</span><span class="count">${byZone[z].length}</span>
+          </div>`).join("");
+
+      let activeZone = null;
+      [...el.children].forEach((row) => {
+        const z = row.dataset.zone;
+        row.onclick = () => {
+          if (activeZone === z) { // toggle off → show everything
+            activeZone = null;
+            row.classList.remove("on");
+            setIsolation(map, null);
+            map.fitBounds([[-118.75, 33.30], [-117.55, 34.30]], { padding: 50, duration: 900 });
+            return;
+          }
+          activeZone = z;
+          [...el.children].forEach((r) => r.classList.toggle("on", r === row));
+          setIsolation(map, byZone[z]);
+          flyToFeatures(map, byZone[z], openVenuePopup, { popup: false });
+        };
+      });
+    }
+  </script>
+</body>
+</html>

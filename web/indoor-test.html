@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Mapbox Indoor — coverage test</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- IndoorControl needs mapbox-gl-js v3.21+ (our main map is on 3.9) -->
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.24.0/mapbox-gl.css" rel="stylesheet" />
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.24.0/mapbox-gl.js"></script>
+  <script src="config.local.js"></script>
+  <style>
+    html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+    #map{position:absolute;inset:0}
+    .bar{position:absolute;top:12px;left:12px;z-index:2;background:#fff;border:1px solid #e5e7eb;border-radius:10px;
+      padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.15);max-width:300px;font-size:13px;line-height:1.45}
+    .bar h1{font-size:14px;margin:0 0 6px}
+    .bar select{width:100%;padding:6px;border-radius:6px;border:1px solid #e5e7eb;margin:6px 0}
+    .bar .hint{color:#6b7280;font-size:11px}
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div class="bar">
+    <h1>Mapbox IndoorControl — live at LAX</h1>
+    <div class="hint">Standard style + <code>showIndoor:true</code> + <code>IndoorControl</code>. Starts at <b>LAX</b> — the only LA-area building Mapbox has indoor-mapped. Look for the <b>floor selector (top-right)</b> with floors 1–6; the terminal interiors render as you zoom. The venues below it return no indoor data (the contrast is the point).</div>
+    <select id="venue"></select>
+    <div class="hint" id="status">Pick a venue…</div>
+  </div>
+  <script>
+    const VENUES = [
+      ["✈ LAX — has indoor data (terminals, floors 1–6)", -118.40576, 33.94346],
+      ["✈ LAX — Tom Bradley Intl (TBIT)", -118.4040, 33.9416],
+      ["✈ LAX — Terminals 4 / 5", -118.4010, 33.9412],
+      ["— venues below have NO indoor data —", -118.40576, 33.94346],
+      ["LA Convention Center", -118.2696, 34.0403],
+      ["SoFi Stadium (2028 Stadium)", -118.3392, 33.9535],
+      ["Crypto.com Arena (DTLA Arena)", -118.2673, 34.0430],
+      ["Intuit Dome", -118.3417, 33.9436],
+    ];
+    const token = window.MAPBOX_TOKEN;
+    if (!token) document.getElementById("status").textContent = "No token — set web/config.local.js";
+    mapboxgl.accessToken = token;
+
+    const map = new mapboxgl.Map({
+      container: "map",
+      style: "mapbox://styles/mapbox/standard",
+      config: { basemap: { showIndoor: true } },
+      center: [VENUES[0][1], VENUES[0][2]],
+      zoom: 16.5, pitch: 45, bearing: -15,
+    });
+    map.addControl(new mapboxgl.NavigationControl());
+    const status = document.getElementById("status");
+    map.on("load", () => {
+      try {
+        map.addControl(new mapboxgl.IndoorControl());
+        status.textContent = "IndoorControl attached ✓ — pick a venue; floor selector appears only where Mapbox has indoor data.";
+      } catch (e) {
+        status.textContent = "IndoorControl failed to attach: " + e.message;
+      }
+    });
+    // Surface any indoor state the SDK exposes, to make coverage obvious.
+    ["floorplanselected", "indoorupdate", "indoor"].forEach(ev =>
+      map.on(ev, (d) => { status.textContent = "indoor event: " + ev; console.log(ev, d); }));
+
+    const sel = document.getElementById("venue");
+    VENUES.forEach(([n], i) => sel.add(new Option(n, i)));
+    sel.onchange = () => {
+      const [, lng, lat] = VENUES[+sel.value];
+      map.flyTo({ center: [lng, lat], zoom: 17.5, pitch: 50, duration: 1200 });
+      document.getElementById("status").textContent = "Look top-right for a floor selector; pan/zoom to find indoor floor plans.";
+    };
+  </script>
+</body>
+</html>

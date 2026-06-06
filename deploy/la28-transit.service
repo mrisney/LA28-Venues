@@ -1,0 +1,26 @@
+# systemd unit for the LA28 transit routing service (uvicorn + R5).
+# Install:
+#   sudo cp deploy/la28-transit.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now la28-transit
+#   systemctl status la28-transit          # first start builds the R5 network (~30s)
+#
+# Adjust WorkingDirectory, User, and JAVA_HOME for your box.
+
+[Unit]
+Description=LA28 Transit Routing Service (R5 / r5py)
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/var/www/la28
+# R5 needs JDK 21. On Debian/Ubuntu: apt install openjdk-21-jre-headless
+Environment=JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+ExecStart=/var/www/la28/.venv/bin/uvicorn service.transit_router:app --host 127.0.0.1 --port 8001
+Restart=on-failure
+RestartSec=5
+# R5 holds the network in memory — give it room
+MemoryMax=4G
+
+[Install]
+WantedBy=multi-user.target

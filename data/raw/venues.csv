@@ -1,0 +1,44 @@
+official_name,common_name,sports,zone,city,region,venue_type,games,competition,lat,lng
+DTLA Arena,Crypto.com Arena,Artistic Gymnastics;Boxing (Final Stages);Trampoline Gymnastics,DTLA,Los Angeles,Greater LA,Existing,Olympic,true,34.0430,-118.2673
+LA Convention Center Halls 1-3,LA Convention Center,Fencing;Judo;Table Tennis;Taekwondo;Wrestling,DTLA,Los Angeles,Greater LA,Existing,Olympic,true,34.0403,-118.2696
+Dodger Stadium,Dodger Stadium,Baseball,DTLA,Los Angeles,Greater LA,Existing,Olympic,true,34.0739,-118.2400
+Peacock Theater,Peacock Theater,Boxing (Preliminary Stages);Weightlifting,DTLA,Los Angeles,Greater LA,Existing,Olympic,true,34.0444,-118.2674
+LA Memorial Coliseum,LA Memorial Coliseum,Athletics (Track & Field);Opening & Closing Ceremonies,Exposition Park,Los Angeles,Greater LA,Existing,Olympic,true,34.0141,-118.2879
+Galen Center,Galen Center,Badminton;Rhythmic Gymnastics,Exposition Park,Los Angeles,Greater LA,Existing,Olympic,true,34.0190,-118.2800
+Exposition Park Stadium,BMO Stadium,Flag Football;Lacrosse,Exposition Park,Los Angeles,Greater LA,Existing,Olympic,true,34.0128,-118.2848
+2028 Stadium,SoFi Stadium,Swimming;Opening Ceremony,Inglewood,Inglewood,Greater LA,Existing,Olympic,true,33.9535,-118.3392
+Intuit Dome,Intuit Dome,Basketball,Inglewood,Inglewood,Greater LA,Existing,Olympic,true,33.9436,-118.3417
+Rose Bowl Stadium,Rose Bowl Stadium,Football (Soccer Final Stages),Pasadena,Pasadena,Greater LA,Existing,Olympic,true,34.1613,-118.1676
+Rose Bowl Aquatics Center,Rose Bowl Aquatics Center,Diving,Pasadena,Pasadena,Greater LA,Existing,Olympic,true,34.1560,-118.1670
+Comcast Squash Center at Universal Studios,Universal Studios Lot,Squash,Universal City,Universal City,Greater LA,Temporary,Olympic,true,34.1380,-118.3530
+Valley Complexes 1-4,Sepulveda Basin,3x3 Basketball;BMX Freestyle;BMX Racing;Modern Pentathlon;Skateboarding (Park);Skateboarding (Street),Valley,Los Angeles,Greater LA,Temporary,Olympic,true,34.1730,-118.4790
+Santa Anita Park,Santa Anita Park,Equestrian,Arcadia,Arcadia,Greater LA,Existing,Olympic,true,34.1390,-118.0450
+Fairgrounds Cricket Stadium,Fairplex Pomona,Cricket,Pomona,Pomona,Greater LA,Temporary,Olympic,true,34.0850,-117.7690
+Riviera Country Club,Riviera Country Club,Golf,Riviera,Pacific Palisades,Greater LA,Existing,Olympic,true,34.0500,-118.5050
+Whittier Narrows Clay Shooting Center,LA Clays,Shooting (Shotgun),Whittier Narrows,South El Monte,Greater LA,Existing,Olympic,true,34.0320,-118.0570
+Industry Hills MTB Course,Industry Hills,Mountain Bike,City of Industry,City of Industry,Greater LA,Temporary,Olympic,true,34.0240,-117.9540
+Honda Center,Honda Center,Volleyball,Anaheim,Anaheim,Orange County,Existing,Olympic,true,33.8078,-117.8766
+Trestles State Beach,Trestles,Surfing,Trestles Beach,San Clemente,Orange County,Temporary,Olympic,true,33.3850,-117.5930
+Venice Beach Boardwalk,Venice Beach Boardwalk,Athletics (Marathon Start);Cycling Road (Road Race Start),Venice,Los Angeles,Greater LA,Temporary,Olympic,true,33.9870,-118.4720
+Venice Beach,Venice Beach,Triathlon,Venice,Los Angeles,Greater LA,Existing,Olympic,true,33.9850,-118.4695
+Carson Field,Dignity Health Track & Field,Hockey,Carson,Carson,Greater LA,Temporary,Olympic,true,33.8625,-118.2585
+Carson Stadium,Dignity Health Sports Park,Archery;Rugby Sevens,Carson,Carson,Greater LA,Existing,Olympic,true,33.8644,-118.2611
+Carson Velodrome,VELO Sports Center,Cycling Track,Carson,Carson,Greater LA,Existing,Olympic,true,33.8666,-118.2599
+Carson Courts,Dignity Health Tennis Stadium,Tennis,Carson,Carson,Greater LA,Existing,Olympic,true,33.8669,-118.2625
+Long Beach Arena,Long Beach Arena,Handball,Long Beach,Long Beach,Greater LA,Existing,Olympic,true,33.7636,-118.1890
+Long Beach Target Shooting Hall,Long Beach Convention Center,Shooting (Rifle & Pistol),Long Beach,Long Beach,Greater LA,Temporary,Olympic,true,33.7649,-118.1900
+Alamitos Beach Stadium,Alamitos Beach,Beach Volleyball,Long Beach,Long Beach,Greater LA,Temporary,Olympic,true,33.7615,-118.1730
+Long Beach Aquatics Center,Long Beach Convention Center Lot,Artistic Swimming;Water Polo,Long Beach,Long Beach,Greater LA,Temporary,Olympic,true,33.7640,-118.1880
+Long Beach Climbing Theater,Long Beach Convention Center,Sport Climbing,Long Beach,Long Beach,Greater LA,Temporary,Olympic,true,33.7645,-118.1870
+Belmont Shore,Belmont Veterans Memorial Pier,Open Water Swimming;Rowing Coastal Beach Sprints;Sailing (Windsurfing & Kite),Long Beach,Long Beach,Greater LA,Temporary,Olympic,true,33.7588,-118.1300
+Marine Stadium,Marine Stadium,Canoe Sprint;Rowing,Long Beach,Long Beach,Greater LA,Existing,Olympic,true,33.7530,-118.1170
+Port of Los Angeles,Port of Los Angeles,Sailing (Dinghy/Skiff/Multihull),Port of Los Angeles,San Pedro,Greater LA,Temporary,Olympic,true,33.7290,-118.2730
+OKC Softball Park,Devon Park,Softball,OKC,Oklahoma City,OKC,Existing,Olympic,true,35.5120,-97.4720
+OKC Whitewater Center,Riversport OKC,Canoe Slalom,OKC,Oklahoma City,OKC,Existing,Olympic,true,35.4620,-97.5100
+New York Stadium,Etihad Park,Football (Soccer Preliminary),New York,New York,Soccer Prelim,Under construction,Olympic,true,40.7560,-73.8430
+Columbus Stadium,Lower.com Field,Football (Soccer Preliminary),Columbus,Columbus,Soccer Prelim,Existing,Olympic,true,39.9690,-83.0170
+St. Louis Stadium,Energizer Park,Football (Soccer Preliminary),St. Louis,St. Louis,Soccer Prelim,Existing,Olympic,true,38.6310,-90.2100
+Nashville Stadium,Geodis Park,Football (Soccer Preliminary),Nashville,Nashville,Soccer Prelim,Existing,Olympic,true,36.1300,-86.7660
+San José Stadium,PayPal Park,Football (Soccer Preliminary),San José,San Jose,Soccer Prelim,Existing,Olympic,true,37.3510,-121.9250
+San Diego Stadium,Snapdragon Stadium,Football (Soccer Preliminary),San Diego,San Diego,Soccer Prelim,Existing,Olympic,true,32.7830,-117.1190
+UCLA Olympic Village,UCLA,Olympic & Paralympic Village,UCLA,Los Angeles,Greater LA,Existing,Both,false,34.0700,-118.4450

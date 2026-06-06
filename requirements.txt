@@ -1,0 +1,18 @@
+# Data wrangling
+duckdb>=1.1.0          # with spatial + httpfs extensions
+pandas>=2.2.0
+
+# GTFS transit isochrones
+r5py>=0.1.0           # transit routing engine (needs a JDK 21 install)
+geopandas>=1.0.0
+shapely>=2.0.0
+
+# Tiling (PMTiles) — tippecanoe is a separate brew/apt install, not pip
+# see README for: brew install tippecanoe pmtiles
+
+# Transit-routing microservice (point-to-point itineraries for the trip UI)
+fastapi>=0.110.0
+uvicorn>=0.29.0
+
+# Utilities
+requests>=2.32.0
