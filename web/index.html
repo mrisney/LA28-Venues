@@ -105,6 +105,16 @@
     #draw-done { background:#111; color:#fff; border-color:#111; }
     .wp-pin { width:24px; height:24px; border-radius:50%; background:#f97316; color:#fff; font-weight:700; font-size:12px;
       display:flex; align-items:center; justify-content:center; border:2px solid #fff; box-shadow:0 2px 6px rgba(0,0,0,.3); cursor:grab; }
+    .draw-from-wrap { position:relative; }
+    .draw-from { width:190px; padding:6px 9px; border:1px solid var(--line); border-radius:8px; font-size:12px; outline:none; }
+    .draw-from:focus { border-color:#f97316; box-shadow:0 0 0 3px rgba(249,115,22,.15); }
+    .draw-suggest { position:absolute; top:calc(100% + 6px); left:0; min-width:280px; max-width:80vw;
+      background:#fff; border:1px solid var(--line); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.2);
+      display:none; max-height:240px; overflow-y:auto; z-index:6; }
+    .draw-suggest.on { display:block; }
+    .draw-sug { padding:9px 12px; font-size:12px; cursor:pointer; border-bottom:1px solid #f3f4f6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .draw-sug:last-child { border-bottom:0; }
+    .draw-sug:hover, .draw-sug.on { background:#fff7ed; }
 
     /* Venue detail (floor-plan) panel */
     .vd-panel { position:absolute; top:12px; right:12px; z-index:4; width:230px; display:none;
@@ -209,12 +219,16 @@
   <div class="draw-bar" id="draw-bar">
     <button id="draw-toggle">✏ Draw a route</button>
     <div class="draw-tools" id="draw-tools" style="display:none">
+      <div class="draw-from-wrap">
+        <input id="draw-from" type="text" autocomplete="off" spellcheck="false" placeholder="Start address…" />
+        <div class="draw-suggest" id="draw-suggest"></div>
+      </div>
       <div class="draw-modes" id="draw-modes">
         <button data-p="walking" class="on">Walk</button>
         <button data-p="cycling">Bike</button>
         <button data-p="driving">Drive</button>
       </div>
-      <span class="draw-stats" id="draw-stats">click the map to add points</span>
+      <span class="draw-stats" id="draw-stats">type an address or click the map</span>
       <button id="draw-undo">Undo</button>
       <button id="draw-clear">Clear</button>
       <button id="draw-done">Done</button>
@@ -898,6 +912,7 @@
     const RouteDraw = (() => {
       const NAMES = { walking: "Walk", cycling: "Bike", driving: "Drive" };
       let map = null, active = false, profile = "walking", wps = [];
+      let sugItems = [], sugActive = -1, sugTimer = null;
       const empty = () => ({ type: "FeatureCollection", features: [] });
       const stats = () => document.getElementById("draw-stats");
 
@@ -916,12 +931,29 @@
         document.getElementById("draw-clear").onclick = clearAll;
         document.querySelectorAll("#draw-modes button").forEach(b => b.onclick = () => setProfile(b.dataset.p));
         map.on("click", (e) => { if (active) tryAdd([e.lngLat.lng, e.lngLat.lat]); });
+
+        // Start-address typeahead → drops/moves the first waypoint.
+        const fromEl = document.getElementById("draw-from");
+        fromEl.addEventListener("input", () => {
+          const q = fromEl.value.trim();
+          clearTimeout(sugTimer);
+          if (q.length < 3) { renderSug([]); return; }
+          sugTimer = setTimeout(async () => renderSug(await geoSuggest(q)), 220);
+        });
+        fromEl.addEventListener("keydown", (ev) => {
+          if (ev.key === "ArrowDown") { sugActive = Math.min(sugActive + 1, sugItems.length - 1); highlightSug(); ev.preventDefault(); }
+          else if (ev.key === "ArrowUp") { sugActive = Math.max(sugActive - 1, 0); highlightSug(); ev.preventDefault(); }
+          else if (ev.key === "Enter") { if (sugItems.length) pickSug(sugItems[sugActive >= 0 ? sugActive : 0]); ev.preventDefault(); }
+          else if (ev.key === "Escape") { renderSug([]); }
+        });
+        document.addEventListener("click", (ev) => { if (!ev.target.closest(".draw-from-wrap")) renderSug([]); });
       }
       function enable() {
         active = true;
         document.getElementById("draw-toggle").style.display = "none";
         document.getElementById("draw-tools").style.display = "flex";
         map.getCanvas().style.cursor = "crosshair";
+        document.getElementById("draw-from").focus();
       }
       function disable() {
         active = false;
@@ -932,6 +964,9 @@
       function tryAdd(lngLat) {
         const p = map.project(lngLat); // ignore clicks on an existing pin (avoids dupes)
         if (wps.some(w => { const q = map.project(w.lngLat); return Math.hypot(q.x - p.x, q.y - p.y) < 16; })) return;
+        addWaypoint(lngLat);
+      }
+      function addWaypoint(lngLat) {
         const el = document.createElement("div"); el.className = "wp-pin"; el.textContent = wps.length + 1;
         const marker = new mapboxgl.Marker({ element: el, draggable: true }).setLngLat(lngLat).addTo(map);
         const wp = { lngLat, marker };
@@ -940,8 +975,48 @@
         wps.push(wp);
         recompute();
       }
+      // From the address box: set the first waypoint (start) and fly there.
+      function setStart(lngLat) {
+        if (wps.length) { wps[0].lngLat = lngLat; wps[0].marker.setLngLat(lngLat); recompute(); }
+        else addWaypoint(lngLat);
+        map.flyTo({ center: lngLat, zoom: Math.max(map.getZoom(), 13) });
+      }
       function undo() { wps.pop()?.marker.remove(); wps.forEach((w, i) => w.marker.getElement().textContent = i + 1); recompute(); }
-      function clearAll() { wps.forEach(w => w.marker.remove()); wps = []; recompute(); }
+      function clearAll() {
+        wps.forEach(w => w.marker.remove()); wps = [];
+        document.getElementById("draw-from").value = ""; renderSug([]);
+        recompute();
+      }
+
+      // Typeahead: live Mapbox geocoding suggestions for the start address.
+      async function geoSuggest(q) {
+        const url = `https://api.mapbox.com/search/geocode/v6/forward?q=${encodeURIComponent(q)}`
+          + `&limit=5&autocomplete=true&country=us&proximity=-118.3,34.05&access_token=${mapboxgl.accessToken}`;
+        try {
+          const d = await (await fetch(url)).json();
+          return (d.features || []).map(f => ({
+            label: f.properties.full_address || f.properties.name,
+            coords: f.geometry.coordinates,
+          })).filter(s => s.label);
+        } catch (e) { return []; }
+      }
+      function renderSug(list) {
+        const box = document.getElementById("draw-suggest");
+        sugItems = list; sugActive = -1;
+        if (!list.length) { box.classList.remove("on"); box.innerHTML = ""; return; }
+        box.innerHTML = list.map((s, i) => `<div class="draw-sug" data-i="${i}">${s.label}</div>`).join("");
+        box.classList.add("on");
+        [...box.children].forEach(el => el.onclick = () => pickSug(sugItems[+el.dataset.i]));
+      }
+      function highlightSug() {
+        [...document.getElementById("draw-suggest").children].forEach((el, i) => el.classList.toggle("on", i === sugActive));
+      }
+      function pickSug(s) {
+        if (!s) return;
+        document.getElementById("draw-from").value = s.label;
+        renderSug([]);
+        setStart(s.coords);
+      }
       function setProfile(p) {
         profile = p;
         document.querySelectorAll("#draw-modes button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
@@ -950,7 +1025,7 @@
       async function recompute() {
         if (wps.length < 2) {
           map.getSource("draw-route").setData(empty());
-          stats().textContent = wps.length ? "add another point…" : "click the map to add points";
+          stats().textContent = wps.length ? "add another point…" : "type an address or click the map";
           return;
         }
         stats().textContent = "routing…";
